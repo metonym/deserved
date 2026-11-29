@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { version as VERSION } from "../package.json";
 import { DEFAULT_OPTIONS, type Options } from "./options";
 import type { ServerHandle } from "./server";
-import { fitTerminal } from "./terminal";
+import { fitTerminal, truncateWords } from "./terminal";
 
 // Only the flags' parser and the help load on every start: the server and
 // its log are imported once the flags have parsed, so --help, --version
@@ -41,9 +41,13 @@ Examples
   deserved docs --watch --open
   PORT=8080 deserved dist
 
-Exit codes
-  130 stopped by Ctrl-C, 143 by SIGTERM, 1 when the folder or port
-  fails, 2 when called wrong.`;
+For agents
+  The log is plain text when piped, under NO_COLOR, or when a coding
+  agent runs it (AGENT, AI_AGENT, CLAUDECODE, CODEX_CI, CODEX_THREAD_ID).
+  There's no JSON output: a server prints no data, only a log for a person.
+  Errors go to stderr and start with "Error:".
+  Exit codes: 130 stopped by Ctrl-C, 143 by SIGTERM, 1 when the folder
+  or port fails, 2 when called wrong.`;
 
 function printHelp() {
   console.log(
@@ -106,16 +110,20 @@ export function parseArgs(
       process.exit(0);
     }
 
-    const bool = BOOLEAN_FLAGS.get(a);
-    if (bool) {
-      opts[bool[0]] = bool[1];
-      continue;
-    }
-
     // Only the long form carries its value inline (`--port=8080`);
     // otherwise the value is the next arg (`-p 8080`).
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
     const flag = eq === -1 ? a : a.slice(0, eq);
+
+    // A switch takes `=true` and `=false` too, so a script can pass a
+    // setting through: `--spa=false` is no --spa, `--no-dir=false` is --dir.
+    const bool = BOOLEAN_FLAGS.get(flag);
+    if (bool) {
+      const [key, on] = bool;
+      opts[key] = eq === -1 ? on : switchValue(a, a.slice(eq + 1)) === on;
+      continue;
+    }
+
     const key = VALUE_FLAGS.get(flag);
     if (key) {
       const value = eq === -1 ? args[++i] : a.slice(eq + 1);
@@ -131,8 +139,8 @@ export function parseArgs(
       continue;
     }
 
-    if (a.startsWith("-")) fail(`Unknown option: ${a}`, nearest(flag));
-    if (root !== undefined) fail(`Unexpected argument: ${a}`);
+    if (a.startsWith("-")) fail(`Unknown option: ${echo(a)}`, nearest(flag));
+    if (root !== undefined) fail(`Unexpected argument: ${echo(a)}`);
     root = a;
   }
 
@@ -143,12 +151,21 @@ export function parseArgs(
   return { ...opts, portExplicit: portFlagSet };
 }
 
+const echo = (arg: string): string =>
+  truncateWords(arg.replace(CONTROL_CHARS, ""), ECHO_MAX);
+
+function switchValue(arg: string, value: string): boolean {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  fail(`Invalid value: ${echo(arg)} (true or false)`);
+}
+
 // `shown` is what the error message echoes back (the whole `--port=x` flag
 // for the inline form, the bare value otherwise).
 function parsePort(value: string, shown: string): number {
   const n = Number(value);
   if (value.trim() === "" || !Number.isInteger(n) || n < 0 || n > 65535)
-    fail(`Invalid port: ${shown}`);
+    fail(`Invalid port: ${echo(shown)}`);
   return n;
 }
 
@@ -197,14 +214,32 @@ function distance(a: string, b: string): number {
   return at(a.length, b.length);
 }
 
+// C0 and C1 controls, since either can start a terminal escape.
+const CONTROL_CHARS = /\p{Cc}/gu;
+// An argument echoed back is cut to this many characters, so a pasted
+// blob doesn't fill the screen.
+const ECHO_MAX = 60;
+
+// An error line on stderr: what it echoes of the arguments can't write an
+// escape code, and on a terminal it wraps at words, so a path stays whole.
+function printError(line: string): void {
+  console.error(
+    fitTerminal(
+      line.replace(CONTROL_CHARS, ""),
+      process.stderr.isTTY === true,
+      process.stderr.columns,
+    ),
+  );
+}
+
 // A usage error exits 2. A near miss names the option meant, on one line;
 // otherwise a second line points to --help.
 function fail(msg: string, suggestion?: string): never {
   if (suggestion) {
-    console.error(`Error: ${msg} (did you mean ${suggestion}?)`);
+    printError(`Error: ${msg} (did you mean ${suggestion}?)`);
   } else {
-    console.error(`Error: ${msg}`);
-    console.error("Run deserved --help.");
+    printError(`Error: ${msg}`);
+    printError("Run deserved --help.");
   }
   process.exit(2);
 }
@@ -237,13 +272,13 @@ if (import.meta.main) {
     handle = await startServer(opts, { portExplicit: opts.portExplicit });
   } catch (err) {
     if (err instanceof RootError) {
-      console.error(`Error: ${err.message}`);
-      console.error("Run deserved --help.");
+      printError(`Error: ${err.message}`);
+      printError("Run deserved --help.");
       process.exit(1);
     }
     if (err instanceof BindError) {
-      console.error(`Error: ${err.message}`);
-      console.error(
+      printError(`Error: ${err.message}`);
+      printError(
         err.cause instanceof Error ? err.cause.message : String(err.cause),
       );
       process.exit(1);

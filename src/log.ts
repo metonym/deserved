@@ -10,10 +10,13 @@ import {
 import {
   closingLine,
   createPaint,
+  fitTerminal,
   isAgent,
   MEASURE,
   PLAIN,
   SEPARATOR,
+  textWidth,
+  truncatePath,
   wantsColor,
 } from "./terminal";
 
@@ -41,6 +44,14 @@ function lookFor(
 const env = process.env;
 const terminal = process.stdout.isTTY === true;
 const look = lookFor(terminal, env, process.stdout.columns);
+
+// The terminal's width, read for each line so a resized window gets
+// lines that fit it; undefined when piped, since a program reads
+// whole lines.
+function terminalWidth(): number | undefined {
+  if (!terminal) return undefined;
+  return process.stdout.columns || Number(env.COLUMNS) || MEASURE;
+}
 
 // Only on a terminal a person reads does it write the escape code that
 // erases the ^C a terminal echoes: an agent's and TERM=dumb get none.
@@ -76,6 +87,25 @@ export function flushLogs(): void {
   process.stdout.write(`${out}\n`);
 }
 
+// A path too long for the terminal loses folders from the left, so the
+// line never wraps and the file name stays; with no width, as when
+// piped, it stays whole.
+export function requestLine(
+  method: string,
+  status: number,
+  path: string,
+  width?: number,
+): string {
+  const icon = status < 300 ? ICON_OK : status < 400 ? ICON_REDIRECT : ICON_ERR;
+  const head = `${icon} ${paint.dim(method)} ${status} `;
+  const shown = sanitizeForLog(path);
+  if (width === undefined) return head + shown;
+  const room = width - textWidth(head);
+  return textWidth(shown) > room
+    ? head + truncatePath(shown, Math.max(1, room))
+    : head + shown;
+}
+
 export function logRequest(
   method: string,
   status: number,
@@ -83,10 +113,7 @@ export function logRequest(
   quiet: boolean,
 ): void {
   if (quiet) return;
-  const icon = status < 300 ? ICON_OK : status < 400 ? ICON_REDIRECT : ICON_ERR;
-  pendingLines.push(
-    `${icon} ${paint.dim(method)} ${status} ${sanitizeForLog(path)}`,
-  );
+  pendingLines.push(requestLine(method, status, path, terminalWidth()));
   scheduleFlush();
 }
 
@@ -114,8 +141,12 @@ function bannerLines(banner: Banner, shown: Look = look): string[] {
   ];
 }
 
+// Wrapped at words on a terminal, so the address and the folder each
+// stay whole on a line.
 export function logBanner(banner: Banner): void {
-  console.log(bannerLines(banner).join("\n"));
+  console.log(
+    fitTerminal(bannerLines(banner).join("\n"), terminal, terminalWidth()),
+  );
 }
 
 // A stopped server leaves a record, so the scrollback says it ended.

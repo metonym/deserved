@@ -2,123 +2,90 @@
 
 A tiny Bun static file server: SPA, live reload, zero dependencies.
 
-```bash
-bunx deserved .
-bunx deserved dist --spa
-bunx deserved dist --watch --open
+deserved serves a folder over HTTP with one command and no config:
+clean URLs, an SPA fallback, ETags, ranges, and zstd or gzip.
+With `--watch`, editing a page reloads it in the browser,
+and editing a stylesheet swaps it in place.
+When port 3000 is taken, it takes the next free one and says so.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/metonym/deserved/master/.github/assets/watch-dark.svg">
+  <img alt="deserved site --watch: ready at http://localhost:3000 in 4 ms; a browser loads the page in 4 requests; an edit to index.html logs * reload and the page loads again, its stylesheet a 304; an edit to style.css logs * css and fetches only the stylesheet; Ctrl-C ends with Stopped, served for 1.01 s" src="https://raw.githubusercontent.com/metonym/deserved/master/.github/assets/watch-light.svg">
+</picture>
+
+That's a two-file page under `--watch`, loaded in a browser,
+edited twice, then stopped with Ctrl-C.
+Each request is one line: its status, then its path.
+
+It runs on Bun ≥ 1.4.
+
+## Quick start
+
+```sh
+bun add -d deserved
 ```
 
-## Install
+For a one-off run with no install, `bunx deserved <dir>` fetches it.
 
-```bash
-bun add -g deserved
-# or one-shot
-bunx deserved dist --spa
+```sh
+bunx deserved dist --spa    # serve dist/ at http://localhost:3000
 ```
 
-## Usage
+Exit status: 130 when Ctrl-C stops it, 143 for `SIGTERM`,
+1 when the folder or the port fails, 2 when called wrong.
+A mistyped option names the real
+one: `Unknown option: --hlep (did you mean --help?)`.
 
-```bash
-bunx deserved [path] [options]
+## Common tasks
+
+```sh
+# Serve the current folder
+deserved .
+
+# A single-page app: a route with no file gets index.html
+deserved dist --spa
+
+# Reload the browser on every save, and open it
+deserved site --watch --open
+
+# Another port; one you name fails when taken, and never hops
+deserved dist --port 8080
+
+# Reachable from a phone on the same network
+deserved dist --host 0.0.0.0
+
+# A production build: hashed files cached for good, the rest revalidated
+deserved dist --cache
+
+# Fetched from a page on another origin
+deserved dist --cors
+
+# No request log
+deserved dist --quiet
 ```
 
-| Flag | Description |
-|------|-------------|
-| `-p, --port <n>` | Port (default `3000`, or `$PORT`) |
-| `-H, --host <host>` | Hostname (default `localhost`) |
-| `-s, --spa` | SPA fallback to `index.html` |
-| `-w, --watch` | Live reload via SSE |
-| `-o, --open` | Open the browser |
-| `--cors` | Enable CORS |
-| `--dir`, `--no-dir` | Directory listing (default on) |
-| `--cache`, `--no-cache` | Cache a file with a content hash in its path, as `App-C7VX6EYu.js` or `framed-c0938bfc/Button.css`, for good, and revalidate the rest (default off) |
-| `--compress`, `--no-compress` | zstd/gzip compression (default on) |
-| `-q, --quiet` | Suppress request logs |
-| `-h, --help` | Show help |
-| `-v, --version` | Show version |
+The log is plain text when piped, under `NO_COLOR`,
+or when a coding agent runs it; there's no `--json`,
+since a server prints no data.
+These docs ship in the package, at `node_modules/deserved/docs/`.
 
-## Examples
-
-```bash
-bunx deserved .
-bunx deserved dist
-bunx deserved dist --spa
-bunx deserved dist --port 8080
-bunx deserved dist --host 0.0.0.0
-bunx deserved dist --open
-bunx deserved dist --cors
-bunx deserved dist --watch
-PORT=8080 bunx deserved dist
-```
-
-The default port (`3000`, or `$PORT` if set) hops to the next free port
-(up to 10 tries) if it's taken; an explicit `--port` never does:
-it fails cleanly instead.
-
-## Exit codes
-
-- `0`: `--help` or `--version`.
-- `130`: stopped by Ctrl-C (`SIGINT`), once the server has closed;
-  `143` for `SIGTERM`.
-  A second Ctrl-C stops it at once.
-- `1`: the server couldn't start: the path isn't a directory,
-  or the port is taken.
-- `2`: called wrong: an unknown option, a missing or invalid value,
-  a second path.
-  A mistyped option names the real
-  one: `Unknown option: --hlep (did you mean --help?)`.
-
-## Programmatic use
+## From code
 
 ```ts
 import { serve } from "deserved";
 
 const server = await serve({ root: "dist", port: 0, quiet: true });
-console.log(server.url);
+console.log(server.url); // http://localhost:<a free port>
 await server.stop();
 ```
 
-`serve()` accepts a `Partial<Options>`,
-merged over the same defaults as the CLI (`DEFAULT_OPTIONS`).
-It resolves to `{ port, hostname, url, stop() }`;
-`stop()` closes the server and, if `watch: true` was passed,
-the file watcher.
-Unlike the CLI, a bind failure (a port already in use) rejects the
-promise instead of exiting the process.
-A `port` passed to `serve()` is always treated as explicit:
-it never hops to another port.
-`quiet: true` silences all output, including the startup banner.
+## Docs
 
-To mount the file server inside your own `Bun.serve()`,
-use the request handler directly
-(it takes the same `Partial<Options>`; `watch` needs `serve()`, which
-owns the file watcher):
-
-```ts
-import { createHandler } from "deserved";
-
-Bun.serve({ fetch: createHandler({ root: "dist", spa: true, quiet: true }) });
-```
-
-## Features
-
-- `Bun.file()` / `Bun.serve()`: no streams plumbing
-- Clean URLs: `/about` serves `about.html` or `about/index.html`
-- ETag + `304`
-- Range requests (`206`) for media
-- SPA mode (HTML Accept only; assets still 404)
-- Custom `404.html` for browser requests
-- Optional live reload (`--watch`) via Server-Sent Events;
-  tabs reconnect and reload after a server restart
-- CSS-only changes hot-swap stylesheets in place instead of a full
-  page reload
-- zstd or gzip compression, negotiated per request
-- Cache headers off by default (`no-cache`);
-  opt in per-run with `--cache`, which caches a file with a content hash
-  in its name or a folder's for good (`immutable`) and revalidates every
-  other file, HTML included, so a rebuild's changes show
-- Directory listings (disable with `--no-dir`)
-- Dotfiles (`.env`, `.git/`) are never served, except `/.well-known/`
-- Symlinks can't escape the served root
-- Colored request logs
-  (plain when piped, with `NO_COLOR`, or under a coding agent)
+- [CLI](https://github.com/metonym/deserved/blob/master/docs/cli.md):
+  every option, how the port is picked, the log, and the exit codes
+- [API](https://github.com/metonym/deserved/blob/master/docs/api.md):
+  `serve()`, `createHandler()` inside your own `Bun.serve()`,
+  the options and the errors
+- [How it works](https://github.com/metonym/deserved/blob/master/docs/how-it-works.md):
+  how a URL finds a file, the SPA fallback, caching, compression,
+  live reload, and what it never serves

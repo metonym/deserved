@@ -15,18 +15,56 @@ export type ServerHandle = {
   stop: () => Promise<void>;
 };
 
-/** The root to serve doesn't exist or isn't a directory. */
-export class RootError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
+/**
+ * What a caller does about an error: `usage`, fix the root; `bind`, free
+ * or change the port or host.
+ */
+export type DeservedErrorKind = "usage" | "bind";
+
+/** Which failure it is; a code never changes meaning. */
+export type DeservedErrorCode =
+  /** The root to serve doesn't exist or isn't a directory. */
+  | "DS_ROOT_INVALID"
+  /** The server couldn't listen on the host and port. */
+  | "DS_BIND_FAILED";
+
+const KINDS: Record<DeservedErrorCode, DeservedErrorKind> = {
+  DS_ROOT_INVALID: "usage",
+  DS_BIND_FAILED: "bind",
+};
+
+/**
+ * An error deserved names: its `code` says which failure, its `kind`
+ * what to do. `RootError` and `BindError` are its two.
+ */
+export class DeservedError extends Error {
+  readonly code: DeservedErrorCode;
+  readonly kind: DeservedErrorKind;
+  constructor(
+    code: DeservedErrorCode,
+    message: string,
+    options?: ErrorOptions,
+  ) {
     super(message, options);
+    this.code = code;
+    this.kind = KINDS[code];
+  }
+}
+
+/** The root to serve doesn't exist or isn't a directory. */
+export class RootError extends DeservedError {
+  constructor(message: string, options?: ErrorOptions) {
+    const code: DeservedErrorCode = "DS_ROOT_INVALID";
+    super(code, message, options);
     this.name = "RootError";
   }
 }
 
 /** The server couldn't listen on the host and port. */
-export class BindError extends Error {
+export class BindError extends DeservedError {
   constructor(host: string, port: number, options?: ErrorOptions) {
-    super(`could not bind to ${host}:${port}`, options);
+    const code: DeservedErrorCode = "DS_BIND_FAILED";
+    super(code, `could not bind to ${host}:${port}`, options);
     this.name = "BindError";
   }
 }

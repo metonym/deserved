@@ -1050,8 +1050,8 @@ function httpDate(mtimeMs: number): string {
   return lastHttpDate;
 }
 
-// perf: a plain object, not Headers: `new Headers()` + 5 `set()` calls
-// costs ~205ns vs ~5ns for an object literal, and
+// perf[baseHeaders]: a plain object, not Headers: `new Headers()` and 3
+// `set()` calls cost 153 ns against 5.7 ns for the object literal, and
 // `new Response(..., {headers})` accepts either. Response still builds a
 // real Headers instance from it.
 export function baseHeaders(

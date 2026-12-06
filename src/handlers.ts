@@ -305,7 +305,7 @@ type Cached<T> = { value: T | null; at: number };
 // non-watch re-stat path; a watch-mode hit is trusted outright.
 //
 // The directory-resolution side (resolveDirCached) mirrors the non-watch
-// contract in both modes: it always re-confirms isDirectory() on a fresh
+// contract in both modes: it always re-confirms readKind() on a fresh
 // hit, since a stale directory listing is comparatively cheap to redo.
 function createResolutionCache(
   rootAbs: string,
@@ -345,7 +345,8 @@ function createResolutionCache(
   const revalidateFile = watch
     ? (file: ResolvedFile) => file
     : (file: ResolvedFile) => statFile(file.path, file.kind);
-  const revalidateDir = (dir: string) => (isDirectory(dir) ? dir : null);
+  const revalidateDir = (dir: string) =>
+    readKind(dir) === "directory" ? dir : null;
 
   return {
     resolveCached: (pathname: string) =>
@@ -360,11 +361,11 @@ function createResolutionCache(
   };
 }
 
-function isDirectory(path: string): boolean {
+function readKind(path: string): "directory" | "other" | "missing" {
   try {
-    return statSync(path).isDirectory();
+    return statSync(path).isDirectory() ? "directory" : "other";
   } catch {
-    return false;
+    return "missing";
   }
 }
 
@@ -430,7 +431,7 @@ export function resolveDirWithRoot(
   const full = safeJoin(rootAbs, relative || ".");
   if (!full) return null;
   const real = containedPath(realRoot, full);
-  return real && isDirectory(real) ? real : null;
+  return real && readKind(real) === "directory" ? real : null;
 }
 
 type DirEntry = {

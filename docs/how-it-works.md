@@ -69,13 +69,28 @@ so audio and video seek; a range past the file's end gets a `416`.
 
 ## Compression
 
-Text, JavaScript, JSON, XML and SVG are compressed with zstd
-when the client accepts it, or gzip,
-chosen per request from `Accept-Encoding`, for files under 2 MB.
+Text, JavaScript, JSON, XML and SVG are compressed with brotli,
+zstd or gzip, for files under 2 MB: the coding the request's
+`Accept-Encoding` weighs highest, and of those it weighs alike,
+the first of the three, so a browser gets brotli.
+`q=0` refuses a coding.
 Each compressed body is kept in memory, up to 64 MB in all,
-and compressed again when its file changes.
+and compressed again when its file changes,
+so a file costs one compression per coding until it changes.
 A compressed response loses `Accept-Ranges` and gets a weak ETag,
 since its bytes differ from the file's.
+
+Brotli runs at quality 5 of 11, fast enough for a first request.
+On the text of two built sites, a docs site of 80 files
+and a component library's of 1,147, one compression at a time:
+
+| Coding | Size, of zstd 3's | Mean per file | Slowest file |
+| --- | ---: | ---: | ---: |
+| zstd 3 | 100% | 0.07 ms, 0.02 ms | 1.2 ms, 1.5 ms |
+| gzip 6 | 96.2%, 95.7% | 0.20 ms, 0.05 ms | 3.3 ms, 5.6 ms |
+| brotli 5 | 90.2%, 88.5% | 0.35 ms, 0.08 ms | 4.1 ms, 10.0 ms |
+
+Safari, which takes no zstd, gets brotli 6 to 7.5% smaller than gzip.
 
 A copy a build compressed ahead of time goes first: when `page.html.br`,
 `page.html.zst` or `page.html.gz` sits beside `page.html`,

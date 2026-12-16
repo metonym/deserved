@@ -28,7 +28,7 @@ Options
   --cache              cache a file with a content hash in its path for
                        good; revalidate the rest
   --no-cache           no cache headers · the default
-  --compress           zstd or gzip, negotiated per request · the default
+  --compress           brotli, zstd or gzip, negotiated · the default
   --no-compress        send every file as it is
   -q, --quiet          no request log
   -h, --help           this help

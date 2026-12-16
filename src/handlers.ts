@@ -1,11 +1,18 @@
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
+import { brotliCompress, constants } from "node:zlib";
 
 import { escapeHTML } from "bun";
 
 import { logRequest } from "./log";
 import { DEFAULT_OPTIONS, type Options } from "./options";
-import { type CopiesCache, createCopiesCache, pickCopy } from "./precompressed";
+import {
+  type Coding,
+  type CopiesCache,
+  createCopiesCache,
+  pickCoding,
+  pickCopy,
+} from "./precompressed";
 import {
   EVENTS_PATH,
   type Hub,
@@ -170,34 +177,13 @@ export function acceptsHtml(req: Request): boolean {
   return accept.includes("text/html") || accept.includes("application/xhtml");
 }
 
-export type CompressionEncoding = "zstd" | "gzip";
+export type CompressionEncoding = Coding;
 
-// zstd compresses faster and smaller than gzip, but not every client
-// speaks it yet (e.g. Safari), so negotiate rather than replacing
-// gzip outright.
+// Negotiated per request, since not every client speaks zstd yet
+// (Safari), and a client may weigh or refuse any coding.
 export function pickEncoding(req: Request): CompressionEncoding | null {
-  return encodingFor(req.headers.get("Accept-Encoding"));
-}
-
-function encodingFor(accept: string | null): CompressionEncoding | null {
-  if (!accept) return null;
-  // Browsers never send q=0, so only parse when an encoding might be
-  // explicitly refused (e.g. `gzip;q=0`).
-  if (!accept.includes("q=0")) {
-    if (accept.includes("zstd")) return "zstd";
-    if (accept.includes("gzip")) return "gzip";
-    return null;
-  }
-  const accepted = new Set<string>();
-  for (const part of accept.split(",")) {
-    const [name = "", ...params] = part.split(";");
-    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
-    if (q !== undefined && Number(q.slice(2)) === 0) continue;
-    accepted.add(name.trim().toLowerCase());
-  }
-  if (accepted.has("zstd")) return "zstd";
-  if (accepted.has("gzip")) return "gzip";
-  return null;
+  const accept = req.headers.get("Accept-Encoding");
+  return accept ? pickCoding(accept) : null;
 }
 
 export function shouldSpaFallback(pathname: string): boolean {
@@ -828,10 +814,33 @@ async function gzipCompress(
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
 }
 
+// Quality 5 of 11: on two built sites it came out 10 to 11.5% smaller
+// than zstd 3, at about 100 MB/s, 0.35 ms for a 30 KB page, paid once per
+// version of a file since the result is cached. Quality 4 was only 4%
+// smaller than zstd 3; 6 and 9 gained 0.5 to 1.3% more. node:zlib's
+// async call runs off the main thread, as Bun.zstdCompress does.
+const BROTLI_QUALITY = 5;
+
+function brotliCompressAsync(
+  raw: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const params = {
+    [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
+    [constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
+  };
+  return new Promise((done, fail) => {
+    brotliCompress(raw, { params }, (err, out) => {
+      if (err) fail(err);
+      else done(new Uint8Array(out));
+    });
+  });
+}
+
 export async function compress(
   encoding: CompressionEncoding,
   raw: Uint8Array<ArrayBuffer>,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (encoding === "br") return brotliCompressAsync(raw);
   if (encoding === "zstd") {
     return new Uint8Array(await Bun.zstdCompress(raw));
   }
@@ -986,7 +995,8 @@ async function serveFile(
   // instructions a request, 41.2K to 42.5K.
   const accepted = compressible ? req.headers.get("Accept-Encoding") : null;
   const rangeHeader = req.headers.get("Range");
-  const encoding = liveHtml || size < 2_000_000 ? encodingFor(accepted) : null;
+  const encoding =
+    accepted && (liveHtml || size < 2_000_000) ? pickCoding(accepted) : null;
 
   // A copy the build compressed goes first, at any size, since sending
   // it costs no CPU. A range counts the file's own bytes, so it gets the

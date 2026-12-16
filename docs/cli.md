@@ -33,7 +33,7 @@ When a switch is given twice, the last one wins.
 | `--cors` | allow requests from any origin |
 | `--dir`, `--no-dir` | list a folder that has no `index.html` (default on) |
 | `--cache`, `--no-cache` | cache a file with a content hash in its path for good, and revalidate the rest (default off) |
-| `--compress`, `--no-compress` | a precompressed copy beside the file, else zstd or gzip, negotiated per request (default on) |
+| `--compress`, `--no-compress` | a precompressed copy beside the file, else brotli, zstd or gzip, negotiated per request (default on) |
 | `-q, --quiet` | no request log |
 | `-h, --help` | the help |
 | `-v, --version` | the version |

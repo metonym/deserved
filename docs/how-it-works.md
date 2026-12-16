@@ -107,6 +107,32 @@ and a live-reload page.
 Without a copy the client takes, the file is compressed as it's sent.
 `--no-compress` sends every file as it is, copies included.
 
+`--precompress` writes those copies at start, before the server listens:
+a `.br`, `.zst` and `.gz` beside each text file of 1 KiB or more,
+at the highest levels (brotli 11, zstd 19, gzip 9),
+too slow for a first request but paid once.
+On the two sites above, brotli 11 came out 8 to 9.4% smaller than
+brotli 5.
+A copy already there and not older than its file is kept,
+so the next start writes only what a rebuild changed,
+and a copy that would save under 5% isn't written.
+It skips dotfiles, which are never sent, `node_modules` and symlinks,
+and writes each copy under a temporary name and renames it,
+so a request never gets half a copy.
+The banner says what it did, here for a component library's docs,
+9 MB of text:
+
+```
+✓ Ready at http://localhost:3000 · 2.70 s
+  serving dist --precompress
+  precompressed 899 of 1279 files · wrote 2697 copies, 0 fresh · 2.70 s
+```
+
+The next start finds them fresh, in 16 ms.
+
+A file that changes after the start is compressed as it's sent
+until the next start writes its copies.
+
 ## Live reload
 
 Under `--watch`, every HTML page gets a script tag before its `</body>`,

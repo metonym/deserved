@@ -34,12 +34,15 @@ When a switch is given twice, the last one wins.
 | `--dir`, `--no-dir` | list a folder that has no `index.html` (default on) |
 | `--cache`, `--no-cache` | cache a file with a content hash in its path for good, and revalidate the rest (default off) |
 | `--compress`, `--no-compress` | a precompressed copy beside the file, else brotli, zstd or gzip, negotiated per request (default on) |
+| `--precompress` | write a brotli, zstd and gzip copy beside each text file at start, keeping those already fresh (default off) |
 | `-q, --quiet` | no request log |
 | `-h, --help` | the help |
 | `-v, --version` | the version |
 
-What `--spa`, `--cache` and `--compress` do to each response
-is [How it works](how-it-works.md).
+What `--spa`, `--cache`, `--compress` and `--precompress` do to each
+response is [How it works](how-it-works.md).
+`--precompress` is the one option that writes to the folder;
+without it, deserved only reads.
 
 ## Port
 

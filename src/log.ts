@@ -125,7 +125,37 @@ type Banner = {
   networkUrl?: string | undefined;
   /** The default port, when it was taken and the server hopped past it. */
   taken?: number | undefined;
+  precompressed?: PrecompressSummary | undefined;
 };
+
+/** What --precompress found and wrote, and how long it took. */
+export type PrecompressSummary = {
+  scanned: number;
+  files: number;
+  written: number;
+  fresh: number;
+  errors: readonly string[];
+  tookMs: number;
+};
+
+const files = (n: number): string => (n === 1 ? "1 file" : `${n} files`);
+const copies = (n: number): string => (n === 1 ? "1 copy" : `${n} copies`);
+
+// Every count has its denominator; of the copies it couldn't write it
+// names the first, since a read-only folder fails each the same way.
+function precompressLines(run: PrecompressSummary, shown: Look): string[] {
+  const { paint: p } = shown;
+  const done = [
+    `precompressed ${run.files} of ${files(run.scanned)}`,
+    `wrote ${copies(run.written)}, ${run.fresh} fresh`,
+    formatDuration(run.tookMs),
+  ].join(SEPARATOR);
+  const [first] = run.errors;
+  if (first === undefined) return [`  ${p.dim(done)}`];
+  const more = run.errors.length - 1;
+  const failed = `could not write ${copies(run.errors.length)}: ${sanitizeForLog(first)}${more > 0 ? ` and ${more} more` : ""}`;
+  return [`  ${p.dim(done)}`, `  ${p.bad(failed)}`];
+}
 
 // The address first, so it reads and copies whole; what's served and how
 // under it, dim, since a person reads it once.
@@ -135,6 +165,9 @@ function bannerLines(banner: Banner, shown: Look = look): string[] {
   return [
     ...readyLines(shown, { address: banner.url, tookMs: banner.tookMs }),
     `  ${p.dim(banner.taken === undefined ? served : `${served}${SEPARATOR}port ${banner.taken} was taken`)}`,
+    ...(banner.precompressed === undefined
+      ? []
+      : precompressLines(banner.precompressed, shown)),
     ...(banner.networkUrl === undefined
       ? []
       : [`  ${p.dim("on your network at")} ${p.bold(banner.networkUrl)}`]),

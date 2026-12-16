@@ -10,6 +10,7 @@ export type Options = {
   dir: boolean;
   cache: boolean;
   compress: boolean;
+  precompress: boolean;
   quiet: boolean;
 };
 
@@ -25,5 +26,6 @@ export const DEFAULT_OPTIONS: Options = {
   dir: true,
   cache: false,
   compress: true,
+  precompress: false,
   quiet: false,
 };

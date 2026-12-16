@@ -7,9 +7,9 @@ export type Coding = "br" | "zstd" | "gzip";
 // Best first, since a client that weighs codings alike gets the first:
 // on two built sites brotli 5 came out 10 to 11.5% smaller than zstd 3,
 // and zstd 3 within 5% of gzip's size at 2.7 times its speed.
-const CODINGS: readonly Coding[] = ["br", "zstd", "gzip"];
+export const CODINGS: readonly Coding[] = ["br", "zstd", "gzip"];
 
-const EXTENSION: Record<Coding, string> = {
+export const EXTENSION: Record<Coding, string> = {
   br: ".br",
   zstd: ".zst",
   gzip: ".gz",
@@ -95,7 +95,7 @@ export const pickCoding = (header: string): Coding | null =>
 // `gzip -k` and `zstd -k` give a copy its file's mtime, but only to the
 // microsecond or the second, so a copy counts as older only by a whole
 // second: one from the same second is the same build's.
-const olderBySeconds = (copyMs: number, fileMs: number): boolean =>
+export const olderBySeconds = (copyMs: number, fileMs: number): boolean =>
   Math.floor(copyMs / 1000) < Math.floor(fileMs / 1000);
 
 type Held = { size: number; mtimeMs: number; copies: readonly Copy[] };

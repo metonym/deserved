@@ -58,6 +58,9 @@ deserved dist --host 0.0.0.0
 # A production build: hashed files cached for good, the rest revalidated
 deserved dist --cache
 
+# Write brotli, zstd and gzip copies at start, at the highest levels
+deserved dist --precompress
+
 # Fetched from a page on another origin
 deserved dist --cors
 

@@ -3,7 +3,13 @@ import { networkInterfaces } from "node:os";
 import { relative, resolve } from "node:path";
 
 import { createHandler } from "./handlers";
-import { flushLogs, logBanner, logReload, logStopped } from "./log";
+import {
+  flushLogs,
+  logBanner,
+  logReload,
+  logStopped,
+  type PrecompressSummary,
+} from "./log";
 import { DEFAULT_OPTIONS, type Options } from "./options";
 import { classifyBatch, createSseHub, isIgnoredWatchPath } from "./reload";
 
@@ -147,6 +153,16 @@ export async function startServer(
   const root = resolve(opts.root);
   validateRoot(root);
 
+  // Before the server listens, so its first request finds the copies.
+  // Loaded only with the flag, so a start without it reads none of it.
+  let precompressed: PrecompressSummary | undefined;
+  if (opts.precompress) {
+    const begun = performance.now();
+    const { precompress } = await import("./precompress");
+    const result = await precompress(root);
+    precompressed = { ...result, tookMs: performance.now() - begun };
+  }
+
   const hub = opts.watch ? createSseHub() : undefined;
   const fetch = createHandler({ ...opts, root }, hub);
 
@@ -187,6 +203,7 @@ export async function startServer(
   if (!opts.dir) flags.push("--no-dir");
   if (!opts.compress) flags.push("--no-compress");
   if (opts.cache) flags.push("--cache");
+  if (opts.precompress) flags.push("--precompress");
 
   let watcher: ReturnType<typeof watch> | undefined;
   if (opts.watch && hub) {
@@ -220,6 +237,7 @@ export async function startServer(
       tookMs: ready - started,
       networkUrl,
       taken: hops > 0 ? opts.port : undefined,
+      precompressed,
     });
   }
 

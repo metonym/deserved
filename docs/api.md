@@ -55,7 +55,8 @@ Bun.serve({ fetch: createHandler({ root: "dist", spa: true, quiet: true }) });
 
 It answers every request the way the CLI does, `--spa`,
 `--cache` and `--compress` included.
-`watch` needs `serve()`, which owns the file watcher.
+`watch` needs `serve()`, which owns the file watcher,
+and so does `precompress`, which `serve()` runs before it listens.
 
 ## Options
 
@@ -73,6 +74,7 @@ It answers every request the way the CLI does, `--spa`,
 | `dir` | `boolean` | `true` | `--dir`, `--no-dir` |
 | `cache` | `boolean` | `false` | `--cache`, `--no-cache` |
 | `compress` | `boolean` | `true` | `--compress`, `--no-compress` |
+| `precompress` | `boolean` | `false` | `--precompress` |
 | `quiet` | `boolean` | `false` | `--quiet` |
 
 Only the CLI reads `$PORT`; `serve()` takes its port from `port`.

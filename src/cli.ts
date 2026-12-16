@@ -30,6 +30,8 @@ Options
   --no-cache           no cache headers · the default
   --compress           brotli, zstd or gzip, negotiated · the default
   --no-compress        send every file as it is
+  --precompress        write .br, .zst and .gz copies of each text file at
+                       start; keeps those already fresh
   -q, --quiet          no request log
   -h, --help           this help
   -v, --version        the version
@@ -39,6 +41,7 @@ Examples
   deserved dist --spa
   deserved dist --port 8080
   deserved docs --watch --open
+  deserved dist --cache --precompress
   PORT=8080 deserved dist
 
 For agents
@@ -77,6 +80,7 @@ const BOOLEAN_FLAGS = new Map<string, [BooleanOption, boolean]>([
   ["--no-cache", ["cache", false]],
   ["--compress", ["compress", true]],
   ["--no-compress", ["compress", false]],
+  ["--precompress", ["precompress", true]],
   ["-q", ["quiet", true]],
   ["--quiet", ["quiet", true]],
 ]);

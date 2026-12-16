@@ -84,9 +84,11 @@ the smallest of those it weighs alike, at any size.
 `q=0` refuses a coding.
 Each coding gets the file's ETag with the coding appended, a strong one,
 since a copy's bytes don't change between requests.
-A copy older than its file is left out,
-as it was compressed from an earlier build,
-and so is every copy for a `Range` request and a live-reload page.
+A copy older than its file by a second or more is left out,
+as it was compressed from an earlier build
+(`gzip -k` and `zstd -k` keep the file's mtime, which counts as
+current), and so is every copy for a `Range` request
+and a live-reload page.
 Without a copy the client takes, the file is compressed as it's sent.
 `--no-compress` sends every file as it is, copies included.
 

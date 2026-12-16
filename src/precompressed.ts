@@ -67,6 +67,12 @@ export function pickCopy(header: string, copies: readonly Copy[]): Copy | null {
   return best;
 }
 
+// `gzip -k` and `zstd -k` give a copy its file's mtime, but only to the
+// microsecond or the second, so a copy counts as older only by a whole
+// second: one from the same second is the same build's.
+const olderBySeconds = (copyMs: number, fileMs: number): boolean =>
+  Math.floor(copyMs / 1000) < Math.floor(fileMs / 1000);
+
 type Held = { size: number; mtimeMs: number; copies: readonly Copy[] };
 
 // A file's copies, looked up on its first request and again when its
@@ -111,7 +117,7 @@ export function createCopiesCache(max = 1024): CopiesCache {
       const file = Bun.file(copyPath);
       // A missing copy throws; it's the common case, so it isn't logged.
       const stat = await file.stat().catch(() => null);
-      if (stat?.isFile() && stat.mtimeMs >= mtimeMs) {
+      if (stat?.isFile() && !olderBySeconds(stat.mtimeMs, mtimeMs)) {
         copies.push({ coding, path: copyPath, size: stat.size });
       }
     }

@@ -76,7 +76,19 @@ Each compressed body is kept in memory, up to 64 MB in all,
 and compressed again when its file changes.
 A compressed response loses `Accept-Ranges` and gets a weak ETag,
 since its bytes differ from the file's.
-`--no-compress` sends every file as it is.
+
+A copy a build compressed ahead of time goes first: when `page.html.br`,
+`page.html.zst` or `page.html.gz` sits beside `page.html`,
+a request gets the copy its `Accept-Encoding` weighs highest,
+the smallest of those it weighs alike, at any size.
+`q=0` refuses a coding.
+Each coding gets the file's ETag with the coding appended, a strong one,
+since a copy's bytes don't change between requests.
+A copy older than its file is left out,
+as it was compressed from an earlier build,
+and so is every copy for a `Range` request and a live-reload page.
+Without a copy the client takes, the file is compressed as it's sent.
+`--no-compress` sends every file as it is, copies included.
 
 ## Live reload
 

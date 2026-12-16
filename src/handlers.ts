@@ -5,6 +5,7 @@ import { escapeHTML } from "bun";
 
 import { logRequest } from "./log";
 import { DEFAULT_OPTIONS, type Options } from "./options";
+import { type CopiesCache, createCopiesCache, pickCopy } from "./precompressed";
 import {
   EVENTS_PATH,
   type Hub,
@@ -175,7 +176,10 @@ export type CompressionEncoding = "zstd" | "gzip";
 // speaks it yet (e.g. Safari), so negotiate rather than replacing
 // gzip outright.
 export function pickEncoding(req: Request): CompressionEncoding | null {
-  const accept = req.headers.get("Accept-Encoding");
+  return encodingFor(req.headers.get("Accept-Encoding"));
+}
+
+function encodingFor(accept: string | null): CompressionEncoding | null {
   if (!accept) return null;
   // Browsers never send q=0, so only parse when an encoding might be
   // explicitly refused (e.g. `gzip;q=0`).
@@ -561,6 +565,7 @@ type HandlerContext = {
   resolveCached: (pathname: string) => ResolvedFile | null;
   resolveDirCached: (pathname: string) => string | null;
   getCompressed: GetCompressed;
+  copies: CopiesCache;
   notFound: NotFoundCache | null;
 };
 
@@ -589,12 +594,14 @@ export function createHandler(
   const realRoot = realpathRoot(rootAbs);
   const resolution = createResolutionCache(rootAbs, realRoot, opts.watch);
   const compression = createCompressionCache();
+  const copies = createCopiesCache();
   const ctx: HandlerContext = {
     opts,
     hub,
     resolveCached: resolution.resolveCached,
     resolveDirCached: resolution.resolveDirCached,
     getCompressed: compression.getCompressed,
+    copies,
     notFound: null,
   };
 
@@ -628,7 +635,12 @@ export function createHandler(
       resolution.invalidate();
       ctx.notFound = null;
     },
-    invalidateCompressedCache: compression.invalidate,
+    // A copy can appear beside a file that didn't change, so a watch
+    // event drops the copies found too.
+    invalidateCompressedCache: () => {
+      compression.invalidate();
+      copies.invalidate();
+    },
     resolutionCacheSize: resolution.size,
     compressedCacheBytes: compression.bytes,
   });
@@ -674,7 +686,8 @@ async function handleDecoded(
   rawPathname: string,
   ctx: HandlerContext,
 ): Promise<Response> {
-  const { opts, hub, resolveCached, resolveDirCached, getCompressed } = ctx;
+  const { opts, hub, resolveCached, resolveDirCached, getCompressed, copies } =
+    ctx;
   const send = (res: Response) => finish(method, pathname, opts, res);
 
   if (opts.cors && method === "OPTIONS") {
@@ -725,7 +738,9 @@ async function handleDecoded(
     if (resolved.kind === "dir-index" && !pathname.endsWith("/")) {
       return send(directoryRedirect(rawPathname, req.url));
     }
-    return send(await serveFile(getCompressed, req, pathname, resolved, opts));
+    return send(
+      await serveFile(getCompressed, copies, req, pathname, resolved, opts),
+    );
   }
 
   const wantsHtml = acceptsHtml(req);
@@ -734,7 +749,15 @@ async function handleDecoded(
     const index = resolveCached("/");
     if (index) {
       return send(
-        await serveFile(getCompressed, req, pathname, index, opts, true),
+        await serveFile(
+          getCompressed,
+          copies,
+          req,
+          pathname,
+          index,
+          opts,
+          true,
+        ),
       );
     }
   }
@@ -939,6 +962,7 @@ async function tryCompress(
 
 async function serveFile(
   getCompressed: GetCompressed,
+  copies: CopiesCache,
   req: Request,
   pathname: string,
   resolved: ResolvedFile,
@@ -957,8 +981,36 @@ async function serveFile(
   const etag = makeEtag(size, mtimeMs, opts.watch && htmlish ? "-live" : "");
   const compressible = opts.compress && isCompressible(type);
   const liveHtml = opts.watch && htmlish;
-  const encoding =
-    compressible && (liveHtml || size < 2_000_000) ? pickEncoding(req) : null;
+  // perf[handle: cache hit (identity)]: each header is read once, since
+  // reading Accept-Encoding and Range again for the copies cost 1.3K
+  // instructions a request, 41.2K to 42.5K.
+  const accepted = compressible ? req.headers.get("Accept-Encoding") : null;
+  const rangeHeader = req.headers.get("Range");
+  const encoding = liveHtml || size < 2_000_000 ? encodingFor(accepted) : null;
+
+  // A copy the build compressed goes first, at any size, since sending
+  // it costs no CPU. A range counts the file's own bytes, so it gets the
+  // file, and a live page's injected script isn't in any copy.
+  const found =
+    accepted && !liveHtml && !rangeHeader
+      ? (copies.held(path, size, mtimeMs) ??
+        (await copies.read(path, size, mtimeMs)))
+      : undefined;
+  const copy = accepted && found?.length ? pickCopy(accepted, found) : null;
+  if (copy) {
+    // Strong, since a copy's bytes are the same on every request, unlike
+    // a body compressed on the fly.
+    const copyEtag = makeEtag(size, mtimeMs, `-${copy.coding}`);
+    const headers = baseHeaders(copyEtag, immutable, mtimeMs);
+    headers.Vary = "Accept-Encoding";
+    if (isNotModified(req, copyEtag, mtimeMs)) {
+      return new Response(null, { status: 304, headers });
+    }
+    headers["Content-Type"] = type;
+    headers["Content-Encoding"] = copy.coding;
+    headers["Content-Length"] = String(copy.size);
+    return new Response(Bun.file(copy.path), { status: 200, headers });
+  }
 
   if (isNotModified(req, etag, mtimeMs)) {
     const notModifiedHeaders = baseHeaders(etag, immutable, mtimeMs);
@@ -975,7 +1027,6 @@ async function serveFile(
   headers["Accept-Ranges"] = "bytes";
   if (compressible) headers.Vary = "Accept-Encoding";
 
-  const rangeHeader = req.headers.get("Range");
   const range =
     rangeHeader && ifRangeSatisfied(req, etag, mtimeMs) ? rangeHeader : null;
   if (range && req.method === "GET") {

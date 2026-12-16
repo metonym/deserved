@@ -3,7 +3,8 @@
 A tiny Bun static file server: SPA, live reload, zero dependencies.
 
 deserved serves a folder over HTTP with one command and no config:
-clean URLs, an SPA fallback, ETags, ranges, and zstd or gzip.
+clean URLs, an SPA fallback, ETags, ranges, zstd or gzip,
+and the brotli, zstd or gzip copies a build wrote beside a file.
 With `--watch`, editing a page reloads it in the browser,
 and editing a stylesheet swaps it in place.
 When port 3000 is taken, it takes the next free one and says so.

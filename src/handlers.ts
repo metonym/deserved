@@ -186,8 +186,23 @@ export function pickEncoding(req: Request): CompressionEncoding | null {
   return accept ? pickCoding(accept) : null;
 }
 
-export function shouldSpaFallback(pathname: string): boolean {
+// Whether the browser is loading a page, as a link, the address bar or a
+// reload does. Every current browser says so in Sec-Fetch-Mode; a script,
+// an import or a fetch() says something else, though it may accept */*.
+export function isNavigation(req: Request): boolean {
+  return req.headers.get("Sec-Fetch-Mode") === "navigate";
+}
+
+// Whether a miss gets the app's index.html. A navigation does, so a route
+// with a dot, as /u/jane.doe or /releases/v1.2.3, loads the app; anything
+// else does only for a path with no extension, so a missing script, which
+// accepts */*, still 404s. A dotfile or dot folder never does.
+export function shouldSpaFallback(
+  pathname: string,
+  navigation = false,
+): boolean {
   if (pathname.startsWith("/__")) return false;
+  if (navigation) return pathname.indexOf("/.") === -1;
   const slashIdx = pathname.lastIndexOf("/");
   if (slashIdx === pathname.length - 1) return true;
   return pathname.indexOf(".", slashIdx + 1) === -1;
@@ -736,7 +751,7 @@ async function handleDecoded(
 
   const wantsHtml = acceptsHtml(req);
 
-  if (opts.spa && wantsHtml && shouldSpaFallback(pathname)) {
+  if (opts.spa && wantsHtml && shouldSpaFallback(pathname, isNavigation(req))) {
     const index = resolveCached("/");
     if (index) {
       return send(

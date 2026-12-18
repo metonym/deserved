@@ -26,9 +26,11 @@ so `/docs` answers 301 to `/docs/`.
 
 When nothing matches:
 
-1. Under `--spa`, a request that accepts HTML,
-   for a path with no extension, gets the root's `index.html`;
-   an asset, as `/app.js`, still 404s, so a missing file shows.
+1. Under `--spa`, a browser loading a page gets the root's `index.html`,
+   so a route with a dot, as `/u/jane.doe`, loads the app;
+   any other request that accepts HTML gets it for a path with no
+   extension, so a missing asset, as `/app.js`, still 404s.
+   A path with a dotfile or dot folder in it never gets it.
 2. A folder with no `index.html` gets a listing, unless `--no-dir`.
 3. A request that accepts HTML gets the root's `404.html`
    when there is one, with status 404.

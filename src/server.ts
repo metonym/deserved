@@ -11,6 +11,7 @@ import {
   type PrecompressSummary,
 } from "./log";
 import { DEFAULT_OPTIONS, type Options } from "./options";
+import type { PrecompressResult } from "./precompress";
 import { classifyBatch, createSseHub, isIgnoredWatchPath } from "./reload";
 
 /** A running server: where it listens, and `stop()` to close it. */
@@ -158,7 +159,6 @@ export async function startServer(
   let precompressed: PrecompressSummary | undefined;
   if (opts.precompress) {
     const begun = performance.now();
-    const { precompress } = await import("./precompress");
     const result = await precompress(root);
     precompressed = { ...result, tookMs: performance.now() - begun };
   }
@@ -252,6 +252,18 @@ export async function startServer(
   if (opts.open) openBrowser(url);
 
   return { port: server.port ?? opts.port, hostname: displayHost, url, stop };
+}
+
+/**
+ * Writes a `.br`, `.zst` and `.gz` copy beside each text file under
+ * `root`, as `--precompress` does, keeping the copies already fresh.
+ * For a `createHandler()` in your own `Bun.serve()`, which sends the
+ * copies it finds; `serve()` takes `precompress: true` instead.
+ */
+export async function precompress(root: string): Promise<PrecompressResult> {
+  // Loaded on the first call, so importing deserved reads none of it.
+  const run = await import("./precompress");
+  return run.writeCopies(root);
 }
 
 /**

@@ -153,7 +153,7 @@ async function precompressFile(root: string, file: Found): Promise<FileResult> {
 
 // A brotli, zstd and gzip copy beside each text file under `root`, one
 // file's three in turn, so at most CONCURRENCY files are read at once.
-export async function precompress(root: string): Promise<PrecompressResult> {
+export async function writeCopies(root: string): Promise<PrecompressResult> {
   const found: Found[] = [];
   const seen = { files: 0 };
   walk(root, found, seen);

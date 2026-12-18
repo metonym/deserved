@@ -12,9 +12,9 @@ console.log(server.url); // http://localhost:<a free port>
 await server.stop();
 ```
 
-The package exports `serve`, `createHandler`, `DEFAULT_OPTIONS`,
-`BindError`, `RootError`, and the types `Options`, `ServerHandle`,
-`Handler` and `Hub`.
+The package exports `serve`, `createHandler`, `precompress`,
+`DEFAULT_OPTIONS`, `BindError`, `RootError`, and the types `Options`,
+`ServerHandle`, `Handler`, `PrecompressResult` and `Hub`.
 
 ## serve()
 
@@ -55,8 +55,30 @@ Bun.serve({ fetch: createHandler({ root: "dist", spa: true, quiet: true }) });
 
 It answers every request the way the CLI does, `--spa`,
 `--cache` and `--compress` included.
-`watch` needs `serve()`, which owns the file watcher,
-and so does `precompress`, which `serve()` runs before it listens.
+`watch` needs `serve()`, which owns the file watcher.
+The handler sends the `.br`, `.zst` and `.gz` copies it finds beside a
+file; to write them, call `precompress()` before you serve.
+
+## precompress()
+
+`precompress(root)` writes the copies `--precompress` writes,
+keeping those already fresh, and resolves to a `PrecompressResult`:
+`scanned`, `files`, `written`, `fresh` and `errors`.
+It's for a site that wraps `createHandler()` in its own `Bun.serve()`,
+as one that proxies a path to another host does:
+
+```ts
+import { createHandler, precompress } from "deserved";
+
+await precompress("build");
+const handler = createHandler({ root: "build", spa: true });
+Bun.serve({
+  fetch: (req) =>
+    new URL(req.url).pathname.startsWith("/cdn/") ? proxy(req) : handler(req),
+});
+```
+
+`serve()` takes `precompress: true` instead.
 
 ## Options
 

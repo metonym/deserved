@@ -56,9 +56,13 @@ Without `--cache`, every response says `Cache-Control: no-cache`:
 the browser keeps a copy and asks each time whether it's still good.
 
 With `--cache`, a file with a content hash in its path,
-as `App-C7VX6EYu.js` or `framed-c0938bfc/Button.css`,
+as `App-C7VX6EYu.js`, `plans-CKzJwRry.js`,
+`UserSettings-PRaS-XC6.js` or `framed-c0938bfc/Button.css`,
 is cached for good (`max-age=31536000, immutable`),
 since a rebuild that changes it gives it a new name.
+A name shaped like words, as `nav-UserMenu.js`, never counts,
+so about 1 Vite hash in 10, which happens to look like one,
+still revalidates.
 Every other file, HTML included, still revalidates,
 so a rebuild's changes show on the next load.
 Under `--watch`, nothing is cached for good.

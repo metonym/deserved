@@ -92,15 +92,48 @@ export function isHtml(type: string): boolean {
 // and digits, with at least one of each, so a word or a date isn't one.
 const HASH = /^(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{8,}$/;
 
+// A Rollup or Rolldown hash: 8 base64url characters, so it may have no
+// digit (`CKzJwRry`) or have a `-` or `_` in it (`PRaS-XC6`). With no
+// digit to tell it from a name, it counts only with both cases, and only
+// when a piece of it, split at `-` and `_`, isn't shaped like words, as
+// `UserMenu`, `OAuthBtn` or `V2` are. That passes 9 in 10 random hashes.
+const ROLLUP_HASH = /^[A-Za-z0-9_-]{8}$/;
+const WORDLIKE = /^[a-z]*(?:[A-Z]+[a-z]{2,})*[A-Z]*\d*$/;
+
+function isRollupHash(window: string): boolean {
+  if (!ROLLUP_HASH.test(window)) return false;
+  if (!/[A-Z]/.test(window) || !/[a-z]/.test(window)) return false;
+  return window.split(/[-_]/).some((p) => p !== "" && !WORDLIKE.test(p));
+}
+
+// Whether a file's name has a Rollup hash: the 8 characters before an
+// extension, after a `-` or `.`, as in `UserSettings-PRaS-XC6.js` or
+// `1-DUuGGbo-.png`. Read from the end, since the hash may hold a `-`.
+function hasRollupHash(name: string): boolean {
+  for (let dot = name.indexOf(".", 9); dot !== -1;) {
+    const before = name[dot - 9];
+    if (
+      (before === "-" || before === ".") &&
+      isRollupHash(name.slice(dot - 8, dot))
+    ) {
+      return true;
+    }
+    dot = name.indexOf(".", dot + 1);
+  }
+  return false;
+}
+
 // Whether a URL's path carries a content hash, in the file's name, as
-// `App-C7VX6EYu.js`, `carbon.2npn1ls6.css` or `App-C7VX6EYu.js.map` do,
-// or in a folder's, as `framed-c0938bfc/Button.css` does: a part after
-// the first, split at `-` and `.`, that looks like one, and in a file's
-// name, before the extension. A rebuild that changes such a file changes
-// its URL, so it can be cached for good; any other file can change in
-// place. A hash this misses, as one with a `-` in it, only costs a
-// revalidation. It reads the URL, not the file's path on disk, so a
-// folder above the served root never counts.
+// `App-C7VX6EYu.js`, `carbon.2npn1ls6.css`, `App-C7VX6EYu.js.map` or
+// `UserSettings-PRaS-XC6.js` do, or in a folder's, as
+// `framed-c0938bfc/Button.css` does: a part after the first, split at `-`
+// and `.`, that looks like one, and in a file's name, before the
+// extension. A rebuild that changes such a file changes its URL, so it
+// can be cached for good; any other file can change in place. A hash this
+// misses only costs a revalidation, while a name taken for one is cached
+// for a year, so a word-shaped name never counts. It reads the URL, not
+// the file's path on disk, so a folder above the served root
+// never counts.
 export function hasContentHash(pathname: string): boolean {
   const segments = pathname.split("/");
   const last = segments.length - 1;
@@ -111,7 +144,7 @@ export function hasContentHash(pathname: string): boolean {
       if (HASH.test(parts[i] ?? "")) return true;
     }
   }
-  return false;
+  return hasRollupHash(segments[last] ?? "");
 }
 
 export function makeEtag(size: number, mtimeMs: number, tag = ""): string {

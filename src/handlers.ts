@@ -197,7 +197,7 @@ const WELL_KNOWN = "/.well-known";
 
 // security: dotfiles (.env, .git/) stay private even when serving a
 // project root; /.well-known/ is the one dot-directory meant to be public.
-export function isHiddenPath(pathname: string): boolean {
+function isHiddenPath(pathname: string): boolean {
   const from =
     pathname.startsWith(WELL_KNOWN) &&
     (pathname.length === WELL_KNOWN.length ||
@@ -571,6 +571,11 @@ function extractPathname(url: string): string {
   return path === "" ? "/" : path;
 }
 
+/**
+ * A `fetch` function for `Bun.serve()` that answers every request as the
+ * CLI does, `spa`, `cache` and `compress` included; `watch` and
+ * `precompress` need `serve()`.
+ */
 export function createHandler(
   options: Partial<Options> = {},
   hub?: Hub,

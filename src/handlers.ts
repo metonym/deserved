@@ -210,7 +210,7 @@ export function acceptsHtml(req: Request): boolean {
   return accept.includes("text/html") || accept.includes("application/xhtml");
 }
 
-export type CompressionEncoding = Coding;
+type CompressionEncoding = Coding;
 
 // Negotiated per request, since not every client speaks zstd yet
 // (Safari), and a client may weigh or refuse any coding.

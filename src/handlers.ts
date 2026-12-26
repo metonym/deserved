@@ -434,23 +434,25 @@ export function buildCandidates(relative: string): string[] {
   return [base, `${base}.html`, `${base}/index.html`];
 }
 
+function isWithin(root: string, path: string): boolean {
+  // Not always added, since a root of `/` already ends in one.
+  const prefix = root.endsWith(sep) ? root : root + sep;
+  return path === root || path.startsWith(prefix);
+}
+
 export function safeJoin(root: string, relative: string): string | null {
   // join() already normalizes its result, and every caller here already
   // passes an absolute root -- resolve() only matters for the rare caller
   // that doesn't, so skip it (and the cwd lookup it implies) when we can.
   const rootAbs = isAbsolute(root) ? root : resolve(root);
   const full = join(rootAbs, relative);
-  if (full !== rootAbs && !full.startsWith(rootAbs + sep)) {
-    return null;
-  }
-  return full;
+  return isWithin(rootAbs, full) ? full : null;
 }
 
 function containedPath(realRoot: string, full: string): string | null {
   try {
     const real = realpathSync(full);
-    if (real !== realRoot && !real.startsWith(realRoot + sep)) return null;
-    return real;
+    return isWithin(realRoot, real) ? real : null;
   } catch {
     return null;
   }

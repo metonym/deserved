@@ -533,9 +533,11 @@ export function directoryListing(
   pathname: string,
   entries: DirEntry[],
 ): string {
-  const base = pathname.endsWith("/") ? pathname : `${pathname}/`;
+  // One slash, because a link that starts with two leads to another host.
+  const path = pathname.replace(/^\/+/, "/");
+  const base = path.endsWith("/") ? path : `${path}/`;
   const encodedBase = encodeUrlPath(base);
-  const parent = parentPath(pathname);
+  const parent = parentPath(path);
   const escapedPathname = escapeHTML(pathname);
 
   const rows = entries

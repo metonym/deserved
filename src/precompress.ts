@@ -130,13 +130,14 @@ async function precompressFile(root: string, file: Found): Promise<FileResult> {
     else stale.push(coding);
   }
   if (stale.length === 0) return result;
-  const raw = await Bun.file(file.path).bytes();
+  let raw: Uint8Array<ArrayBuffer> | undefined;
   for (const coding of stale) {
     const copy = file.path + EXTENSION[coding];
     // Written beside the copy, then renamed over it, so a server reading
     // the folder meanwhile never sends half a copy.
     const temp = `${copy}.${process.pid}.tmp`;
     try {
+      raw ??= await Bun.file(file.path).bytes();
       const out = await compressFully(coding, raw);
       if (out.length > raw.length * (1 - MIN_SAVING)) continue;
       await Bun.write(temp, out);

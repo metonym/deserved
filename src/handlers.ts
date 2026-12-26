@@ -380,11 +380,16 @@ function createResolutionCache(
     resolveFileWithRoot(rootAbs, realRoot, pathname);
   const probeDir = (pathname: string) =>
     resolveDirWithRoot(rootAbs, realRoot, pathname);
+  // A cached path was real, so one that now leads elsewhere was swapped
+  // for a symlink, which may leave the root.
+  const unmoved = (path: string) =>
+    realRoot !== null && containedPath(realRoot, path) === path;
   const revalidateFile = watch
     ? (file: ResolvedFile) => file
-    : (file: ResolvedFile) => statFile(file.path, file.kind);
+    : (file: ResolvedFile) =>
+        unmoved(file.path) ? statFile(file.path, file.kind) : null;
   const revalidateDir = (dir: string) =>
-    readKind(dir) === "directory" ? dir : null;
+    unmoved(dir) && readKind(dir) === "directory" ? dir : null;
 
   return {
     resolveCached: (pathname: string) =>
